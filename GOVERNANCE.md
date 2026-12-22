@@ -30,9 +30,23 @@ why protocol changes are discussed in an issue before any code is written.
 
 ## What happens after the EIP
 
-This project was started as an Epitech EIP, a time-limited student project. No commitment to maintain it
-beyond that has been made yet.
+This project was started as an Epitech EIP, a time-limited student project that ends in February 2027.
 
-When the EIP ends, this section will be replaced by an honest status: **maintained** (by whom), **looking
-for maintainers**, or **archived**, with what a newcomer needs to know to pick it up. Until then, the
-maintainer reviews contributions on a best-effort basis.
+**Status after that: maintained, with a limited scope, until 31 August 2027**, by
+[@Zarrock77](https://github.com/Zarrock77), on a best-effort basis and without a guaranteed response time.
+
+- **Covered:** security fixes, bug fixes, and the review of incoming issues and pull requests.
+- **Not promised:** new features, new platforms or new engine and provider versions. The roadmap lists ideas,
+  not commitments. Contributions on them are still welcome.
+
+**Taking over.** Anyone interested can open an issue at any time. A new maintainer is expected to have had at
+least one pull request merged here, and to agree to keep the MIT license and the compatibility between the two
+repositories. The current maintainer then hands over the access needed to review, merge and release.
+
+**On 31 August 2027**, this section is updated with one of these outcomes:
+
+- a new maintainer has taken over, and is named here;
+- the current maintainer extends the commitment, with a new end date;
+- otherwise the project is archived: unreleased changes are published in a last release, the README says the
+  project is no longer maintained, open issues are closed with an explanation, and the repository becomes
+  read-only. The code stays available under the MIT license, so anyone can fork it.
