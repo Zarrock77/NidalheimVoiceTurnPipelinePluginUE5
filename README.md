@@ -139,11 +139,18 @@ the text channel, which is the moment to push state snapshots. Send your own mes
 | `TextReconnectDelaySeconds` | `0.5` | Text channel retry delay |
 | `CaptureSampleRate` | `48000` | Microphone rate declared in `audio_config` (Hz) |
 | `bSpatialize` | `false` | Play the voice in 3D (off: centered, full volume) |
-| `SpatialMinDistance` / `SpatialMaxDistance` | `200` / `1500` | Full volume inside the first (cm), silent past the second |
-| `SpatialRolloff` | `1.5` | Falloff between the two: 1 is linear, higher fades faster |
+| `SpatialReferenceDistance` / `SpatialMaxDistance` | `150` / `6000` | Full volume inside the first (cm), silent past the second |
+| `SpatialGroundLossPerMeter` / `SpatialGroundLossFrom` | `0.4` / `1000` | Extra loss per meter, and the distance (cm) it starts from |
+| `SpatialAirHighsAt30m` | `2500` | How much of the highs is left at 30 m (Hz) |
+| `bSpatialReflections` / `bSpatialOcclusion` | `true` | Reflections under a roof, muffling behind an obstacle |
 
 Playback is fixed at 24 kHz mono PCM16, which is what the reference backend announces in `audio_start`.
 The output device is stereo so the voice can be balanced.
+
+### Choosing the microphone and the output
+
+`NidalheimVoiceDevices::ListAsync` lists the devices. `SetCaptureDevice` and `SetPlaybackDevice` (static, on the
+component) pick one by id; an empty id is the Windows default. A missing device falls back to the default.
 
 ### Where the voice comes from
 
@@ -187,9 +194,7 @@ round trip (microphone, backend, login) can only be checked by hand in PIE.
 - It is not a game system: no authentication, quests or inventory. You provide a token, the plugin provides the
   voice.
 - Windows (Win64) only, and only tested with Unreal Engine 5.8. There is no macOS or Linux audio backend.
-- The 3D voice is distance attenuation and left/right balance only: no occlusion, reverb or HRTF.
-- Playback is fixed at 24 kHz mono, and the output device is chosen by the system: you cannot pick the capture or
-  playback device from the plugin yet.
+- Playback is fixed at 24 kHz mono.
 - There is no CI build, because GitHub runners cannot build against Unreal Engine. A real round trip (microphone,
   backend, login) is checked by hand in PIE.
 - The `TokenProvider` delegate can only be bound from C++, not from Blueprint.

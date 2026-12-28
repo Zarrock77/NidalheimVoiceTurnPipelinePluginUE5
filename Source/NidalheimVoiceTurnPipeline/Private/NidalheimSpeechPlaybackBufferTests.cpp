@@ -82,6 +82,29 @@ bool FNidalheimSpeechBoundaryTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNidalheimSpeechTagTest, "NidalheimVoiceTurnPipeline.Speech.PlayingTagFollowsEachReply",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FNidalheimSpeechTagTest::RunTest(const FString& Parameters)
+{
+    FNidalheimSpeechPlaybackBuffer Buffer;
+    TestEqual(TEXT("Nothing playing yet"), Buffer.GetPlayingTag(), uint32(0));
+    Buffer.BeginSpeech(true, 7);
+    Buffer.Enqueue(MakeSpeechPCM(4800), 0);
+    Buffer.EndSpeech();
+    Buffer.BeginSpeech(true, 9);
+    Buffer.Enqueue(MakeSpeechPCM(4800, 4800), 0);
+    Buffer.EndSpeech();
+    TArray<uint8> Heard;
+    RenderSpeech(Buffer, 0, Heard, 2400);
+    TestEqual(TEXT("First reply heard first"), Buffer.GetPlayingTag(), uint32(7));
+    RenderSpeech(Buffer, 0.1, Heard, 4800);
+    TestEqual(TEXT("Second reply follows the first"), Buffer.GetPlayingTag(), uint32(9));
+    RenderSpeech(Buffer, 0.3, Heard, 4800);
+    TestEqual(TEXT("Nothing left to play"), Buffer.GetPlayingTag(), uint32(0));
+    TestTrue(TEXT("Both replies whole and in order"), Heard == MakeSpeechPCM(9600));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNidalheimSpeechJitterTest, "NidalheimVoiceTurnPipeline.Speech.PrefillRebufferAndFinalTail",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FNidalheimSpeechJitterTest::RunTest(const FString& Parameters)

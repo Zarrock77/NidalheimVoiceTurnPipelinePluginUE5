@@ -50,6 +50,11 @@ DECLARE_DELEGATE_OneParam(FNidalheimVoiceTurnTokenProvider, FNidalheimVoiceTurnT
  * played centered at full volume). Called ~30 times per second on the game thread: keep it cheap.
  */
 DECLARE_DELEGATE_RetVal_OneParam(bool, FNidalheimVoiceTurnSourceLocationProvider, FVector& /*OutLocation*/);
+/**
+ * The same for a named speaker, with where his mouth is turned (`OutFacing`, left at zero when unknown): a
+ * speaker turned away from the player sounds duller.
+ */
+DECLARE_DELEGATE_RetVal_ThreeParams(bool, FNidalheimVoiceTurnSpeakerLocationProvider, const FString& /*Speaker*/, FVector& /*OutLocation*/, FVector& /*OutFacing*/);
 
 /**
  * Voice-turn client: a text WebSocket and an audio WebSocket to a voice-turn backend
@@ -117,31 +122,65 @@ public:
     int32 CaptureSampleRate = 48000;
 
     /**
-     * Play the voice in 3D: attenuated with the distance between the speaker and the player's
-     * view, and balanced left/right. Done inside the miniaudio playback path (no engine AudioMixer),
-     * so it adds no latency. Off by default: the voice is then centered at full volume.
-     * Not covered: occlusion, reverb, HRTF.
+     * Play the voice where it is spoken, as the player's two ears would get it: through the filters of a measured
+     * head and outer ears (ahead, behind, above, below), later at the ear turned away, quieter and thinner with
+     * the distance, duller from a speaker turned away, muffled behind walls and terrain. Meant for headphones.
+     * Done inside the miniaudio playback path (no engine AudioMixer), so it adds no latency worth the name
+     * (a third of a millisecond). Off by default: the voice is then centered at full volume.
      */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization")
     bool bSpatialize = false;
 
-    /** Inside this distance (cm) the voice is at full volume. */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "0", EditCondition = "bSpatialize"))
-    float SpatialMinDistance = 200.f;
-
-    /** Past this distance (cm) the voice is silent. */
+    /** Up to this distance (cm) the voice keeps the level it was recorded at; past it, 6 dB less per doubling. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "1", EditCondition = "bSpatialize"))
-    float SpatialMaxDistance = 1500.f;
+    float SpatialReferenceDistance = 150.f;
 
-    /** Falloff shape between the two distances: 1 is linear, higher fades faster. */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "0.1", ClampMax = "4", EditCondition = "bSpatialize"))
-    float SpatialRolloff = 1.5f;
+    /**
+     * What soft ground (snow) and the open air take from a voice on top of the distance: past
+     * SpatialGroundLossFrom (cm), this many dB more per metre. 0: the bare 6 dB per doubling.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "0", EditCondition = "bSpatialize"))
+    float SpatialGroundLossPerMeter = 0.4f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "0", EditCondition = "bSpatialize"))
+    float SpatialGroundLossFrom = 1000.f;
+
+    /** What distance takes from the highs (the snow far more than the air): 30 m away, what lies above this (Hz) is going. Lower: far voices sound duller. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "100", EditCondition = "bSpatialize"))
+    float SpatialAirHighsAt30m = 2500.f;
+
+    /** Past this distance (cm) the voice is no longer heard; it fades out over the last tenth. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (ClampMin = "1", EditCondition = "bSpatialize"))
+    float SpatialMaxDistance = 6000.f;
+
+    /**
+     * Let the place answer the voice: the ground and the walls found around the speaker and the player send it back,
+     * each with its real delay and from its real side, and a roofed place rings. In the open over snow almost nothing
+     * comes back, which is what outdoors sounds like.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (EditCondition = "bSpatialize"))
+    bool bSpatialReflections = true;
+
+    /**
+     * Shadow the voice when walls, houses or terrain stand between the speaker and the player: it then gets round
+     * them (over the top, by a side), the more quietly and dully the longer the way round, or comes through them.
+     * A component tagged `VoiceThin` (a door, a gate of planks) lets far more through than a wall.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VoiceTurn|Spatialization", meta = (EditCondition = "bSpatialize"))
+    bool bSpatialOcclusion = true;
 
     /**
      * Where the voice comes from. Unbound: the owning actor's location. Bind it when the pipeline
      * actor is not the speaker's body (a hidden "brain" actor driving several characters).
      */
     FNidalheimVoiceTurnSourceLocationProvider SourceLocationProvider;
+
+    /**
+     * Where a given speaker's voice comes from (the `speaker` of `audio_start`, empty when the server names none).
+     * Bind it when several characters speak through this pipeline: each speech is then placed from its first sample,
+     * even when another one is still playing. Unbound: SourceLocationProvider answers for whoever is playing.
+     */
+    FNidalheimVoiceTurnSpeakerLocationProvider SpeakerLocationProvider;
 
     /** Host-provided token source. */
     FNidalheimVoiceTurnTokenProvider TokenProvider;
@@ -200,6 +239,13 @@ public:
     UFUNCTION(BlueprintPure, Category = "VoiceTurn|Audio")
     bool IsCapturingAudio() const { return bIsCapturingAudio; }
 
+    /** Who is heard right now: the `speaker` the backend gave in `audio_start`. Empty when nothing plays or none was given. */
+    UFUNCTION(BlueprintPure, Category = "VoiceTurn|Audio")
+    FString GetPlayingSpeaker() const;
+
+    /** Logs how Speaker's voice would reach the player right now (level, side, what is in the way, what the place sends back), without playing anything. */
+    void ProbeVoice(const FString& Speaker);
+
     /**
      * Voice playback volume (0..1), applied to the miniaudio device. TTS playback bypasses the
      * engine AudioMixer, so no SoundClass or master volume reaches it: a volume slider has to come
@@ -207,11 +253,21 @@ public:
      */
     static void SetVoicePlaybackVolume(float Volume);
 
+    /**
+     * Microphone and output to use, by id (NidalheimVoiceDevices::List). Empty, or no longer plugged in: the Windows
+     * default. Global to the player. The microphone is taken at the next push-to-talk; the output changes at once,
+     * and drops the speech being played.
+     */
+    static void SetCaptureDevice(const FString& DeviceId);
+    static void SetPlaybackDevice(const FString& DeviceId);
+    static const FString& GetPlaybackDevice();
+
     /** Public only so the free-function miniaudio capture callback can reach it. Not for gameplay code. */
     void SendAudioBase64(const FString& Base64);
 
 private:
     friend class FNidalheimVoiceTurnPipelineRoutingTest;
+    friend class FNidalheimVoiceDevicesTest;
 
     TSharedPtr<IWebSocket> TextWebSocket;
     TSharedPtr<IWebSocket> AudioWebSocket;
@@ -225,8 +281,12 @@ private:
     // What the playback callback reads (queue + spatializer). Freed after the device is stopped.
     FNidalheimPlaybackContext* PlaybackContext = nullptr;
     FTimerHandle SpatialTimer;
+    uint32 LastPlayedSpeechTag = 0;
     FString ActiveAudioRequestId;
     bool bRejectAudioReply = false;
+    // Speaker of each speech announced to the playback buffer, by tag (most recent last, bounded).
+    TArray<TPair<uint32, FString>> SpeechSpeakers;
+    uint32 LastSpeechTag = 0;
     FTimerHandle SpeechStatsTimer;
     int64 LastCompletedSpeechReplies = 0;
     int64 LastSpeechUnderruns = 0;
@@ -238,6 +298,8 @@ private:
 
     bool bIsCapturingAudio = false;
     bool bAudioReconnectAttempted = false;
+    // An audio connection is being set up (token or handshake in flight).
+    bool bAudioConnecting = false;
     bool bShuttingDown = false;
 
     // Persistent text connection: retried every TextReconnectDelaySeconds while down, queued sends
@@ -276,9 +338,11 @@ private:
     // Sets up the PCM queue + playback device on first audio connection. Idempotent.
     void EnsureMiniAudioPlaybackStarted();
     void TearDownMiniAudioPlayback();
+    void RestartPlayback();
     void ApplyVoicePlaybackVolume() const;
-    // Publishes gain/balance for the current speaker and listener positions (~30 Hz).
+    // Publishes how the playing speech, and the one waiting behind it, reach the listener (~30 Hz).
     void UpdateSpatialization();
+    FString SpeakerOfSpeech(uint32 Tag) const;
     void ResetSpeechPlayback();
     void LogSpeechPlaybackStats();
 
