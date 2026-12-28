@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Pick the microphone and the output device (`NidalheimVoiceDevices`, `SetCaptureDevice`, `SetPlaybackDevice`), with
+  a fallback to the Windows default when the device is missing or unplugged.
+- The 3D voice uses measured head filters (MIT KEMAR data, see `ThirdParty/KEMAR/README.md`), reflections under a
+  roof and muffling behind obstacles.
+
+### Changed
+- `SpatialMinDistance` and `SpatialRolloff` are replaced by `SpatialReferenceDistance` and the `SpatialGroundLoss*`
+  properties.
+
 ## [0.2.1] - 2026-10-23
 
 ### Added

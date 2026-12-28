@@ -28,11 +28,14 @@ public:
     };
 
     // Producer only. A legacy stream without start/end messages flushes after 500 ms idle.
-    void BeginSpeech(bool bExplicitEnd = true);
+    // Tag identifies the speech for GetPlayingTag (0 = untagged).
+    void BeginSpeech(bool bExplicitEnd = true, uint32 Tag = 0);
     bool Enqueue(TArray<uint8>&& PCM, double NowSeconds);
     void EndSpeech();
     void Reset();
     FStats GetStats() const;
+    /** Tag of the speech being rendered, 0 when none. Safe from any thread. */
+    uint32 GetPlayingTag() const { return PlayingTag.load(); }
 
     // Consumer only. Always initializes the whole output; never logs or touches UObjects.
     void Render(void* Output, uint32 FrameCount, double NowSeconds);
@@ -41,6 +44,7 @@ private:
     struct FSpeech
     {
         uint64 Epoch = 0;
+        uint32 Tag = 0;
         bool bExplicitEnd = true;
         std::atomic<int64> BufferedFrames{0};
         std::atomic<double> LastDataAt{0.0};
@@ -70,6 +74,7 @@ private:
     std::atomic<int64> Rebuffered{0};
     std::atomic<int64> UnderrunCount{0};
     std::atomic<int64> Completed{0};
+    std::atomic<uint32> PlayingTag{0};
 
     void DiscardCurrentChunk();
 };

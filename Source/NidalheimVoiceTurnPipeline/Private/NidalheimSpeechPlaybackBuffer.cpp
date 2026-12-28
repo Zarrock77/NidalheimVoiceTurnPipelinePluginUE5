@@ -1,10 +1,11 @@
 #include "NidalheimSpeechPlaybackBuffer.h"
 
-void FNidalheimSpeechPlaybackBuffer::BeginSpeech(bool bExplicitEnd)
+void FNidalheimSpeechPlaybackBuffer::BeginSpeech(bool bExplicitEnd, uint32 Tag)
 {
     EndSpeech();
     ProducerSpeech = MakeShared<FSpeech, ESPMode::ThreadSafe>();
     ProducerSpeech->Epoch = Epoch.load();
+    ProducerSpeech->Tag = Tag;
     ProducerSpeech->bExplicitEnd = bExplicitEnd;
 }
 
@@ -79,6 +80,7 @@ void FNidalheimSpeechPlaybackBuffer::Render(void* Output, uint32 FrameCount, dou
         {
             DiscardCurrentChunk();
             ActiveSpeech.Reset();
+            PlayingTag.store(0);
             bPlaying = bStarted = false;
         }
 
@@ -90,6 +92,7 @@ void FNidalheimSpeechPlaybackBuffer::Render(void* Output, uint32 FrameCount, dou
         {
             Completed.fetch_add(1);
             ActiveSpeech.Reset();
+            PlayingTag.store(0);
             bPlaying = bStarted = false;
         }
 
@@ -118,6 +121,7 @@ void FNidalheimSpeechPlaybackBuffer::Render(void* Output, uint32 FrameCount, dou
             if (ActiveSpeech != CurrentChunk.Speech)
             {
                 ActiveSpeech = CurrentChunk.Speech;
+                PlayingTag.store(ActiveSpeech->Tag);
                 bPlaying = bStarted = false;
             }
         }
